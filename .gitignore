@@ -39,3 +39,12 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local ML tooling / exports (shipped models live under assets/models)
+.venv/
+*.pt
+*.onnx
+yolov8n-pose*.onnx
+yolov8n-pose*.pt
+ultralytics/
+runs/

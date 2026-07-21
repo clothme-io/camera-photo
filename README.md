@@ -6,24 +6,40 @@ Standalone Expo Dev Client app to prove VisionCamera + on-device pose gating for
 
 - **Front silhouette:** goalpost (arms out, elbows ~90°, forearms up)
 - **Side silhouette:** profile, elbows up / hands at head
-- **Gates:** exactly 1 person; head; front waist = **both hips**; ≥1 elbow
-- **Countdown:** auto-start **10s** when front or side camera opens; timer picker kept; shutter label **Start Countdown**
-- **Multi-person:** overlay alert + capture blocked
-- **Payload:** JPEG + keypoints JSON (+ depth when available later)
-- **size-api:** relaxed to same minimum (UI does pose coaching)
+- **Gates (all required):** Single person · Head · Shoulders · Elbow · Hips · Pose Correct
+- **Countdown:** fixed **3 → 2 → 1 → 0** auto-snap; **pauses** when any gate is red; resume when all green; shows “Countdown paused”
+- **Silhouette:** stroke-only outline — gray until ready, green when ready
+- **Multi-person:** alert + pause (Apple Vision path currently reports the primary person only)
+- **Depth:** MiDaS-small TFLite on the final keep-photo; camera hardware depth as fallback
+- **Accept / Retake** after capture; front/back flip
 
-## Run (physical device recommended)
+## Live pose approach (why not TFLite)
+
+JS / TFLite MoveNet on camera frames caused **Jetsam memory kills** on iPhone 11 and either lagged or crashed when sped up.
+
+The supported path is **OS-native pose in a VisionCamera frame processor**:
+
+- **iOS:** Apple Vision [`VNDetectHumanBodyPoseRequest`](https://developer.apple.com/documentation/vision/vndetecthumanbodyposerequest) (Neural Engine, no model bundle)
+- **Android:** Google ML Kit Pose Detection
+- Package: [`react-native-nitro-pose-exercises`](https://github.com/Gautham495/react-native-nitro-pose-exercises) — VisionCamera v5 + Nitro, `useAsyncRunner` + `processFrameIOS` / `processFrameAndroid`, YUV frames (no RGB copies)
+
+VisionCamera’s own guidance: heavy ML belongs in **native frame processor plugins**, not JS pixel pipelines.
+
+## Run (physical device required)
+
+Native module changed — you **must rebuild** the Dev Client (Metro alone is not enough):
 
 ```bash
 cd pose-capture-lab
 npm install
-npx install-skia   # if skia libs missing
-npx expo prebuild
+cd ios && pod install && cd ..
 npx expo run:ios --device
 ```
 
+MiDaS (capture-only) uses classic TFLite `assets/models/midas_v21_small_classic.tflite` (~63 MB). The previous LiteRT build could not Invoke on iOS TensorFlowLiteC.
+
 ## Structure
 
-- `src/pose/` — COCO-17 types, readiness rules, TFLite frame hook (stub until model wired)
-- `src/camera/` — VisionCamera screen, countdown, silhouettes, alerts
-- `src/capture/` — photo + keypoints package for future size-api upload
+- `src/pose/` — readiness gates, native live pose (`useNativeLivePose`), landmark map, MiDaS
+- `src/camera/` — VisionCamera UI, countdown, silhouette, Accept/Retake
+- `src/capture/` — payload builder

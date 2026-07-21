@@ -1,3 +1,4 @@
+import { evaluatePoseCorrect } from './poseCorrect';
 import type {
   Keypoint,
   PersonPose,
@@ -21,14 +22,41 @@ function visible(
   return scoreOf(person, name) >= threshold;
 }
 
+export type { ReadinessResult };
+
+function baseChecks(poseType: PoseType): ReadinessCheck[] {
+  return [
+    {
+      id: 'person',
+      label: 'Single person',
+      passed: false,
+      detail: 'Waiting for pose…',
+    },
+    { id: 'head', label: 'Head visible', passed: false },
+    {
+      id: 'shoulders',
+      label:
+        poseType === 'front' ? 'Shoulders visible (both)' : 'Shoulders visible',
+      passed: false,
+    },
+    { id: 'elbow', label: 'Elbow visible', passed: false },
+    {
+      id: 'hips',
+      label: poseType === 'front' ? 'Hips visible (both)' : 'Hips visible',
+      passed: false,
+    },
+    { id: 'pose', label: 'Pose Correct', passed: false },
+  ];
+}
+
 /**
- * Client readiness gates aligned with relaxed size-api rules:
- * - exactly 1 person
- * - head (nose or either eye)
- * - front: both hips; side: at least one hip
- * - at least one elbow
- *
- * Silhouette / goalpost coaching is UI-only; not enforced here as hard geometry.
+ * Required gates (all must be green for countdown):
+ * - Single person
+ * - Head visible
+ * - Shoulders visible (front: both; side: ≥1)
+ * - Elbow visible (≥1)
+ * - Hips visible (front: both; side: ≥1)
+ * - Pose Correct (goalpost / elbows-up)
  */
 export function evaluateReadiness(
   frame: PoseFrameResult | null,
@@ -41,14 +69,7 @@ export function evaluateReadiness(
       personCount: 0,
       multiPerson: false,
       noPerson: true,
-      checks: [
-        {
-          id: 'person',
-          label: 'One person',
-          passed: false,
-          detail: 'Waiting for pose model…',
-        },
-      ],
+      checks: baseChecks(poseType),
     };
   }
 
@@ -61,60 +82,58 @@ export function evaluateReadiness(
 
   checks.push({
     id: 'person',
-    label: 'One person',
+    label: 'Single person',
     passed: personCount === 1,
     detail: noPerson
       ? 'No person detected'
       : multiPerson
-        ? `${personCount} people detected`
+        ? `${personCount} people — only you`
         : 'OK',
   });
 
   if (!person || personCount !== 1) {
+    const rest = baseChecks(poseType).slice(1);
     return {
       ready: false,
       personCount,
       multiPerson,
       noPerson,
-      checks: [
-        ...checks,
-        { id: 'head', label: 'Head', passed: false },
-        {
-          id: 'waist',
-          label: poseType === 'front' ? 'Waist (both hips)' : 'Waist',
-          passed: false,
-        },
-        { id: 'elbow', label: 'Elbow (≥1)', passed: false },
-      ],
+      checks: [checks[0], ...rest],
     };
   }
 
+  // Head: face landmarks OR ears (profile / slight turn still counts)
   const head =
     visible(person, 'nose', visibilityThreshold) ||
     visible(person, 'left_eye', visibilityThreshold) ||
-    visible(person, 'right_eye', visibilityThreshold);
+    visible(person, 'right_eye', visibilityThreshold) ||
+    visible(person, 'left_ear', visibilityThreshold) ||
+    visible(person, 'right_ear', visibilityThreshold);
 
   checks.push({
     id: 'head',
-    label: 'Head',
+    label: 'Head visible',
     passed: head,
-    detail: head ? 'OK' : 'Face / head not visible',
+    detail: head ? 'OK' : 'Show your face / head',
   });
 
-  const leftHip = visible(person, 'left_hip', visibilityThreshold);
-  const rightHip = visible(person, 'right_hip', visibilityThreshold);
-  const waist =
-    poseType === 'front' ? leftHip && rightHip : leftHip || rightHip;
+  const leftShoulder = visible(person, 'left_shoulder', visibilityThreshold);
+  const rightShoulder = visible(person, 'right_shoulder', visibilityThreshold);
+  const shoulders =
+    poseType === 'front'
+      ? leftShoulder && rightShoulder
+      : leftShoulder || rightShoulder;
 
   checks.push({
-    id: 'waist',
-    label: poseType === 'front' ? 'Waist (both hips)' : 'Waist (≥1 hip)',
-    passed: waist,
-    detail: waist
+    id: 'shoulders',
+    label:
+      poseType === 'front' ? 'Shoulders visible (both)' : 'Shoulders visible',
+    passed: shoulders,
+    detail: shoulders
       ? 'OK'
       : poseType === 'front'
-        ? 'Both hips required'
-        : 'At least one hip required',
+        ? 'Both shoulders must be visible'
+        : 'Show a shoulder',
   });
 
   const elbow =
@@ -123,9 +142,33 @@ export function evaluateReadiness(
 
   checks.push({
     id: 'elbow',
-    label: 'Elbow (≥1)',
+    label: 'Elbow visible',
     passed: elbow,
     detail: elbow ? 'OK' : 'Raise at least one elbow into view',
+  });
+
+  const leftHip = visible(person, 'left_hip', visibilityThreshold);
+  const rightHip = visible(person, 'right_hip', visibilityThreshold);
+  const hips =
+    poseType === 'front' ? leftHip && rightHip : leftHip || rightHip;
+
+  checks.push({
+    id: 'hips',
+    label: poseType === 'front' ? 'Hips visible (both)' : 'Hips visible',
+    passed: hips,
+    detail: hips
+      ? 'OK'
+      : poseType === 'front'
+        ? 'Both hips must be visible'
+        : 'Show your hip / waist',
+  });
+
+  const pose = evaluatePoseCorrect(person, poseType);
+  checks.push({
+    id: 'pose',
+    label: 'Pose Correct',
+    passed: pose.passed,
+    detail: pose.detail,
   });
 
   const ready = checks.every((c) => c.passed);
@@ -137,4 +180,25 @@ export function evaluateReadiness(
     noPerson,
     checks,
   };
+}
+
+/**
+ * Coaching line under the countdown while paused.
+ * Do not surface "no person detected" — that message was noisy/false when
+ * the detector lagged; gates still show Single person in the checklist.
+ */
+export function getFixAlertMessage(readiness: ReadinessResult): string | null {
+  if (readiness.ready) return null;
+  if (readiness.multiPerson) {
+    return 'More than one person — others must leave the frame.';
+  }
+  if (readiness.noPerson) {
+    return null;
+  }
+  const failed = readiness.checks.filter(
+    (c) => !c.passed && c.id !== 'person',
+  );
+  if (failed.length === 0) return null;
+  const first = failed[0];
+  return first.detail ?? `Fix: ${first.label}`;
 }
