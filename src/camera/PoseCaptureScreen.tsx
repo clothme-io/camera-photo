@@ -41,7 +41,7 @@ import { SilhouetteOverlay } from './SilhouetteOverlay';
 import { ReadinessPanel } from './ReadinessPanel';
 import { CaptureReview } from './CaptureReview';
 import { useCountdown } from './useCountdown';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 const COUNTDOWN_SECONDS = 3;
 
@@ -57,6 +57,8 @@ type PendingCapture = {
   height?: number;
   depth: DepthSummary;
   depthError?: string | null;
+  /** Front-camera preview is CSS-mirrored; review should match that view. */
+  mirrorReview: boolean;
 };
 
 /**
@@ -81,7 +83,7 @@ export function PoseCaptureScreen({ poseType, onClose, onCaptured }: Props) {
   const [lastError, setLastError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingCapture | null>(null);
 
-  // Warm MiDaS (~63 MB classic TFLite) so depth is ready when the keep-photo fires.
+  // Warm MiDaS: download Qualcomm w8a8 (~17 MB) once, then load for keep-photo depth.
   useEffect(() => {
     void warmMidasDepth();
   }, []);
@@ -260,6 +262,7 @@ export function PoseCaptureScreen({ poseType, onClose, onCaptured }: Props) {
         height: keep.height || photo.height,
         depth,
         depthError,
+        mirrorReview: facing === 'front',
       });
       try {
         photo.dispose();
@@ -272,7 +275,7 @@ export function PoseCaptureScreen({ poseType, onClose, onCaptured }: Props) {
       setDepthRunning(false);
       setBusy(false);
     }
-  }, [busy, photoOutput, readiness.ready]);
+  }, [busy, facing, photoOutput, readiness.ready]);
 
   const countdown = useCountdown({
     initialSeconds: COUNTDOWN_SECONDS,
@@ -334,15 +337,20 @@ export function PoseCaptureScreen({ poseType, onClose, onCaptured }: Props) {
   return (
     <View style={styles.root}>
       <Camera
-        style={StyleSheet.absoluteFill}
+        style={[
+          StyleSheet.absoluteFill,
+          // Front: mirror preview only (selfie). Keep mirrorMode="off" so the
+          // keep-photo stays natural L/R for size-api. Side silhouette then
+          // matches the facing direction users see on screen.
+          facing === 'front' ? styles.mirrorPreview : null,
+        ]}
         device={device}
         // Pause during depth inference / review — do not unmount Camera.
         isActive={pending == null && !depthRunning}
         outputs={[photoOutput, frameOutput]}
         // Photo mirroring on iOS is EXIF-only; 'auto'/'on' marks front photos
         // mirrored and our bake would write selfie L/R into the JPEG.
-        // 'off' = natural keep-photo (matches VisionCamera front example:
-        // preview can be mirrored separately; photo mirrorMode off).
+        // 'off' = natural keep-photo. Preview mirroring is CSS above.
         mirrorMode="off"
       />
 
@@ -406,33 +414,55 @@ export function PoseCaptureScreen({ poseType, onClose, onCaptured }: Props) {
 
           {/* Flip sits mid-lower right (mock), not on the home-indicator edge */}
           <Pressable
-            accessibilityLabel="Flip camera"
+            accessibilityLabel={
+              facing === 'front' ? 'Switch to back camera' : 'Switch to front camera'
+            }
             style={styles.flipCamBtn}
             onPress={() =>
               setFacing((f) => (f === 'front' ? 'back' : 'front'))
             }
           >
-            <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
+            {/* Camera + circular arrows = flip front/back */}
+            <Svg width={30} height={30} viewBox="0 0 24 24" fill="none">
               <Path
-                d="M9 3L7.17 5H4a2 2 0 00-2 2v11a2 2 0 002 2h16a2 2 0 002-2V7a2 2 0 00-2-2h-3.17L15 3H9z"
+                d="M8.5 4.5L7 6.5H4.8c-.7 0-1.3.6-1.3 1.3v9.4c0 .7.6 1.3 1.3 1.3h14.4c.7 0 1.3-.6 1.3-1.3V7.8c0-.7-.6-1.3-1.3-1.3H17L15.5 4.5h-7z"
                 stroke="#fff"
-                strokeWidth="1.6"
+                strokeWidth="1.5"
                 strokeLinejoin="round"
               />
               <Circle
                 cx="12"
-                cy="13"
-                r="3.5"
+                cy="12.2"
+                r="3.2"
                 stroke="#fff"
-                strokeWidth="1.6"
+                strokeWidth="1.5"
               />
-              <Rect
-                x="16.5"
-                y="8"
-                width="2"
-                height="1.5"
-                rx="0.4"
-                fill="#fff"
+              {/* Swap / rotate arrows around the lens */}
+              <Path
+                d="M16.8 9.2a5.2 5.2 0 00-8.2-1.6"
+                stroke="#fff"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              <Path
+                d="M7.8 6.8v1.8H9.6"
+                stroke="#fff"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <Path
+                d="M7.2 14.8a5.2 5.2 0 008.2 1.6"
+                stroke="#fff"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              <Path
+                d="M16.2 17.2v-1.8H14.4"
+                stroke="#fff"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
             </Svg>
           </Pressable>
@@ -441,6 +471,7 @@ export function PoseCaptureScreen({ poseType, onClose, onCaptured }: Props) {
         <CaptureReview
           uri={pending.imageUri}
           depthLabel={depthLabel}
+          mirrorHorizontally={pending.mirrorReview}
           onRetake={() => {
             // Countdown restarts via enabled effect when pending clears.
             setPending(null);
@@ -467,6 +498,9 @@ export function PoseCaptureScreen({ poseType, onClose, onCaptured }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0B0F14' },
   safe: { flex: 1, backgroundColor: '#0B0F14' },
+  mirrorPreview: {
+    transform: [{ scaleX: -1 }],
+  },
   center: {
     flex: 1,
     alignItems: 'center',

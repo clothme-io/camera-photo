@@ -15,6 +15,9 @@ const GREEN = '#3DDC97';
  * Body-outline coaching silhouette (stroke only — not stick, not filled).
  * Front = goalpost; side = elbows-up profile.
  * Gray until gates pass, then green. Sized to fill the camera frame.
+ *
+ * Drawn in screen space against a CSS-mirrored front preview (see
+ * PoseCaptureScreen) so side profile facing matches what the user sees.
  */
 export function SilhouetteOverlay({ poseType, ready }: Props) {
   const stroke = ready ? GREEN : GRAY;

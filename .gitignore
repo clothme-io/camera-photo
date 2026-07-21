@@ -40,7 +40,9 @@ yarn-error.*
 /ios
 /android
 
-# local ML tooling / exports (shipped models live under assets/models)
+# local ML tooling / exports
+# MiDaS is downloaded at runtime (Qualcomm w8a8 ~17 MB) — do not bundle
+assets/models/midas*.tflite
 .venv/
 *.pt
 *.onnx

@@ -6,7 +6,8 @@ Standalone Expo Dev Client app to prove VisionCamera + on-device pose gating for
 
 - **Front silhouette:** goalpost (arms out, elbows ~90°, forearms up)
 - **Side silhouette:** profile, elbows up / hands at head
-- **Gates (all required):** Single person · Head · Shoulders · Elbow · Hips · Pose Correct
+- **Gates (all required):** Single person · Head · Shoulders · Elbow · Hips · Feet · Pose Correct
+  - **Feet:** ankles in frame (front: both; side: ≥1). Knees alone are not enough — needed for height estimation.
 - **Countdown:** fixed **3 → 2 → 1 → 0** auto-snap; **pauses** when any gate is red; resume when all green; shows “Countdown paused”
 - **Silhouette:** stroke-only outline — gray until ready, green when ready
 - **Multi-person:** alert + pause (Apple Vision path currently reports the primary person only)
@@ -36,7 +37,7 @@ cd ios && pod install && cd ..
 npx expo run:ios --device
 ```
 
-MiDaS (capture-only) uses classic TFLite `assets/models/midas_v21_small_classic.tflite` (~63 MB). The previous LiteRT build could not Invoke on iOS TensorFlowLiteC.
+MiDaS (capture-only) is **downloaded at runtime**: Qualcomm **Midas-V2 w8a8** TFLite (~17 MB zip → ~17 MB model) from QAI Hub public assets. Not bundled. Offline: depth is skipped until download succeeds.
 
 ## Structure
 

@@ -11,6 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 type Props = {
   uri: string;
   depthLabel: string;
+  /** Match front-camera CSS-mirrored preview (file itself stays natural). */
+  mirrorHorizontally?: boolean;
   onRetake: () => void;
   onAccept: () => void;
 };
@@ -18,12 +20,20 @@ type Props = {
 export function CaptureReview({
   uri,
   depthLabel,
+  mirrorHorizontally = false,
   onRetake,
   onAccept,
 }: Props) {
   return (
     <View style={styles.root}>
-      <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image
+        source={{ uri }}
+        style={[
+          StyleSheet.absoluteFill,
+          mirrorHorizontally ? styles.mirrorX : null,
+        ]}
+        resizeMode="cover"
+      />
       <SafeAreaView style={styles.ui}>
         <Text style={styles.depth}>{depthLabel}</Text>
         <View style={styles.row}>
@@ -41,6 +51,9 @@ export function CaptureReview({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
+  mirrorX: {
+    transform: [{ scaleX: -1 }],
+  },
   ui: {
     flex: 1,
     justifyContent: 'flex-end',

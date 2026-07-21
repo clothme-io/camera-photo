@@ -33,6 +33,27 @@ function goalpostCoords() {
   } as const;
 }
 
+function fullBodyScores(
+  extra: Partial<Record<(typeof COCO_KEYPOINT_NAMES)[number], number>> = {},
+) {
+  return {
+    nose: 0.9,
+    left_hip: 0.9,
+    right_hip: 0.9,
+    left_elbow: 0.9,
+    right_elbow: 0.9,
+    left_shoulder: 0.9,
+    right_shoulder: 0.9,
+    left_wrist: 0.9,
+    right_wrist: 0.9,
+    left_knee: 0.9,
+    right_knee: 0.9,
+    left_ankle: 0.9,
+    right_ankle: 0.9,
+    ...extra,
+  };
+}
+
 function frame(persons: PersonPose[]): PoseFrameResult {
   return { persons, modelId: 'test', timestampMs: Date.now() };
 }
@@ -61,17 +82,7 @@ describe('evaluateReadiness', () => {
     const result = evaluateReadiness(
       frame([
         personWith(
-          {
-            nose: 0.9,
-            left_hip: 0.9,
-            right_hip: 0.1,
-            left_elbow: 0.9,
-            left_shoulder: 0.9,
-            left_wrist: 0.9,
-            right_elbow: 0.9,
-            right_shoulder: 0.9,
-            right_wrist: 0.9,
-          },
+          fullBodyScores({ right_hip: 0.1 }),
           goalpostCoords(),
         ),
       ]),
@@ -85,27 +96,14 @@ describe('evaluateReadiness', () => {
     // Visible parts but arms straight down — not goalpost
     const result = evaluateReadiness(
       frame([
-        personWith(
-          {
-            nose: 0.9,
-            left_hip: 0.9,
-            right_hip: 0.9,
-            left_elbow: 0.9,
-            right_elbow: 0.9,
-            left_shoulder: 0.9,
-            right_shoulder: 0.9,
-            left_wrist: 0.9,
-            right_wrist: 0.9,
-          },
-          {
-            left_shoulder: { x: 0.4, y: 0.3 },
-            left_elbow: { x: 0.4, y: 0.45 },
-            left_wrist: { x: 0.4, y: 0.6 },
-            right_shoulder: { x: 0.6, y: 0.3 },
-            right_elbow: { x: 0.6, y: 0.45 },
-            right_wrist: { x: 0.6, y: 0.6 },
-          },
-        ),
+        personWith(fullBodyScores(), {
+          left_shoulder: { x: 0.4, y: 0.3 },
+          left_elbow: { x: 0.4, y: 0.45 },
+          left_wrist: { x: 0.4, y: 0.6 },
+          right_shoulder: { x: 0.6, y: 0.3 },
+          right_elbow: { x: 0.6, y: 0.45 },
+          right_wrist: { x: 0.6, y: 0.6 },
+        }),
       ]),
       'front',
     );
@@ -117,17 +115,7 @@ describe('evaluateReadiness', () => {
     const result = evaluateReadiness(
       frame([
         personWith(
-          {
-            nose: 0.9,
-            left_hip: 0.9,
-            right_hip: 0.9,
-            left_elbow: 0.9,
-            right_elbow: 0.9,
-            left_shoulder: 0.9,
-            right_shoulder: 0.1,
-            left_wrist: 0.9,
-            right_wrist: 0.9,
-          },
+          fullBodyScores({ right_shoulder: 0.1 }),
           goalpostCoords(),
         ),
       ]),
@@ -139,26 +127,42 @@ describe('evaluateReadiness', () => {
     );
   });
 
-  it('passes front when all gates including pose correct are green', () => {
+  it('requires both feet on front (ankles)', () => {
     const result = evaluateReadiness(
       frame([
         personWith(
-          {
-            nose: 0.9,
-            left_hip: 0.9,
-            right_hip: 0.9,
-            left_elbow: 0.9,
-            right_elbow: 0.9,
-            left_shoulder: 0.9,
-            right_shoulder: 0.9,
-            left_wrist: 0.9,
-            right_wrist: 0.9,
-          },
+          fullBodyScores({ right_ankle: 0.1 }),
           goalpostCoords(),
         ),
       ]),
       'front',
     );
+    expect(result.ready).toBe(false);
+    expect(result.checks.find((c) => c.id === 'feet')?.passed).toBe(false);
+  });
+
+  it('coaches step-back when knees are visible but feet are not', () => {
+    const result = evaluateReadiness(
+      frame([
+        personWith(
+          fullBodyScores({ left_ankle: 0.05, right_ankle: 0.05 }),
+          goalpostCoords(),
+        ),
+      ]),
+      'front',
+    );
+    const feet = result.checks.find((c) => c.id === 'feet');
+    expect(feet?.passed).toBe(false);
+    expect(feet?.detail).toMatch(/feet in the frame/i);
+    expect(getFixAlertMessage(result)).toMatch(/feet in the frame/i);
+  });
+
+  it('passes front when all gates including feet and pose correct are green', () => {
+    const result = evaluateReadiness(
+      frame([personWith(fullBodyScores(), goalpostCoords())]),
+      'front',
+    );
+    expect(result.checks.find((c) => c.id === 'feet')?.passed).toBe(true);
     expect(result.ready).toBe(true);
     expect(getFixAlertMessage(result)).toBeNull();
   });

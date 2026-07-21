@@ -45,6 +45,11 @@ function baseChecks(poseType: PoseType): ReadinessCheck[] {
       label: poseType === 'front' ? 'Hips visible (both)' : 'Hips visible',
       passed: false,
     },
+    {
+      id: 'feet',
+      label: poseType === 'front' ? 'Feet visible (both)' : 'Feet visible',
+      passed: false,
+    },
     { id: 'pose', label: 'Pose Correct', passed: false },
   ];
 }
@@ -56,6 +61,8 @@ function baseChecks(poseType: PoseType): ReadinessCheck[] {
  * - Shoulders visible (front: both; side: ≥1)
  * - Elbow visible (≥1)
  * - Hips visible (front: both; side: ≥1)
+ * - Feet visible (ankles — front: both; side: ≥1). Knees alone are not enough
+ *   for height estimation; feet must be in frame.
  * - Pose Correct (goalpost / elbows-up)
  */
 export function evaluateReadiness(
@@ -161,6 +168,29 @@ export function evaluateReadiness(
       : poseType === 'front'
         ? 'Both hips must be visible'
         : 'Show your hip / waist',
+  });
+
+  // Feet: COCO/Vision ankles (toe landmarks unavailable on iOS Vision).
+  // Knees in frame without ankles = cropped at shins — fail for height.
+  const leftAnkle = visible(person, 'left_ankle', visibilityThreshold);
+  const rightAnkle = visible(person, 'right_ankle', visibilityThreshold);
+  const leftKnee = visible(person, 'left_knee', visibilityThreshold);
+  const rightKnee = visible(person, 'right_knee', visibilityThreshold);
+  const feet =
+    poseType === 'front' ? leftAnkle && rightAnkle : leftAnkle || rightAnkle;
+  const kneesVisible = leftKnee || rightKnee;
+
+  checks.push({
+    id: 'feet',
+    label: poseType === 'front' ? 'Feet visible (both)' : 'Feet visible',
+    passed: feet,
+    detail: feet
+      ? 'OK'
+      : kneesVisible
+        ? 'Step back — keep your feet in the frame (knees alone are not enough)'
+        : poseType === 'front'
+          ? 'Both feet must be in the frame'
+          : 'Show your foot / ankle in the frame',
   });
 
   const pose = evaluatePoseCorrect(person, poseType);
